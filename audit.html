@@ -15,6 +15,25 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+      (function guardHalamanAudit() {
+        const session = localStorage.getItem('si_ida_session') === 'true';
+        const timestamp = parseInt(localStorage.getItem('si_ida_timestamp') || '0', 10);
+        const satuJam = 60 * 60 * 1000;
+
+        if (!session || !timestamp || (Date.now() - timestamp > satuJam)) {
+          localStorage.removeItem('si_ida_session');
+          localStorage.removeItem('si_ida_timestamp');
+          window.location.replace('index.html?auth_required=audit');
+          return;
+        }
+
+        localStorage.setItem('si_ida_timestamp', String(Date.now()));
+        document.addEventListener('DOMContentLoaded', function() {
+          document.body.style.display = 'block';
+        });
+      })();
+    </script>
     <!-- jsPDF & AutoTable -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
@@ -489,7 +508,7 @@
       }
     </style>
 </head>
-<body>
+<body style="display:none;">
 
 <!-- Loader Bar -->
 <div id="loader-bar"></div>
@@ -668,10 +687,10 @@
         <h6 class="fw-bold m-0" style="color: var(--tvk-blue);">
           <i class="fas fa-clipboard-check me-2 text-success"></i>Checklist Dokumen &amp; Hasil Audit (<span id="checklist-year-label">Tahun 2026</span>)
         </h6>
-        <small class="text-muted">Klik kategori di bawah untuk menyaring dokumen </small>
+        <small class="text-muted">Klik kategori di bawah untuk menyaring dokumen sesuai kebutuhan auditor &bull; <b>Bukti Kompetensi &amp; Pelatihan</b> terhubung otomatis dengan Masa Berlaku Sertifikat</small>
       </div>
       <a href="sertifikasi.html" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold">
-        <i class="fas fa-user-graduate me-1"></i> Kelola Modul Sertifikasi
+        <i class="fas fa-user-graduate me-1"></i> Kelola Modul Sertifikasi (Klausul 7.2)
       </a>
     </div>
     <div class="row g-2" id="quickClauseCardsContainer"></div>
@@ -916,6 +935,27 @@ function cekStatusAdmin() {
 
 let isAdmin = cekStatusAdmin();
 
+let lastAuditActivityWrite = 0;
+function perpanjangAktivitasAudit() {
+  if (!cekStatusAdmin()) {
+    window.location.replace('index.html');
+    return;
+  }
+  const now = Date.now();
+  if (now - lastAuditActivityWrite > 3000) {
+    lastAuditActivityWrite = now;
+    localStorage.setItem('si_ida_timestamp', String(now));
+  }
+}
+['mousemove', 'keypress', 'touchstart', 'click', 'scroll'].forEach(evt => {
+  document.addEventListener(evt, perpanjangAktivitasAudit, true);
+});
+setInterval(() => {
+  if (!cekStatusAdmin()) {
+    window.location.replace('index.html');
+  }
+}, 15000);
+
 function perbaruiTampilanAdmin() {
   isAdmin = cekStatusAdmin();
   if (isAdmin) {
@@ -945,7 +985,9 @@ function toggleAdminSession() {
         localStorage.removeItem('si_ida_session');
         localStorage.removeItem('si_ida_timestamp');
         perbaruiTampilanAdmin();
-        Swal.fire({ icon: 'success', title: 'Logout Berhasil', timer: 1200, showConfirmButton: false });
+        Swal.fire({ icon: 'success', title: 'Logout Berhasil', timer: 1200, showConfirmButton: false }).then(() => {
+          window.location.replace('index.html');
+        });
       }
     });
     return;
