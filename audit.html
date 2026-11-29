@@ -832,7 +832,7 @@
             </div>
             <div class="col-md-4">
               <label class="form-label small fw-bold text-muted">Klausul ISO / Standar</label>
-              <input type="text" id="aud_klausul" class="form-control" placeholder="Contoh: Klausul 7.2 - Kompetensi">
+              <input type="text" id="aud_klausul" class="form-control" placeholder="Contoh: Klausul - Kompetensi">
             </div>
             <div class="col-md-4">
               <label class="form-label small fw-bold text-muted">Unit / Penanggung Jawab <span class="text-danger">*</span></label>
@@ -902,13 +902,13 @@ let isGlobalSearchFallback = false;
  * Daftar Checklist Kategori ISO untuk akses cepat saat audit berlangsung
  */
 const CHECKLIST_KATEGORI = [
-  { kategori: 'Laporan Hasil Audit (LHA)', klausul: 'Klausul 9.2', icon: 'fa-clipboard-list', color: '#dc2626' },
-  { kategori: 'Pedoman & Kebijakan Mutu', klausul: 'Klausul 5.2 & 6.2', icon: 'fa-bullseye', color: '#004d40' },
-  { kategori: 'SK & Struktur Organisasi', klausul: 'Klausul 5.3', icon: 'fa-sitemap', color: '#0288d1' },
-  { kategori: 'SOP & Instruksi Kerja', klausul: 'Klausul 7.5 & 8.1', icon: 'fa-file-signature', color: '#059669' },
-  { kategori: 'Bukti Kompetensi & Pelatihan', klausul: 'Klausul 7.2', icon: 'fa-user-graduate', color: '#d97706' },
-  { kategori: 'Rekaman & Formulir Mutu', klausul: 'Klausul 7.5.3', icon: 'fa-folder-open', color: '#7c3aed' },
-  { kategori: 'Tinjauan Manajemen & CAPA', klausul: 'Klausul 9.3 & 10.2', icon: 'fa-chart-line', color: '#0f766e' }
+  { kategori: 'Laporan Hasil Audit (LHA)', klausul: 'Klausul', icon: 'fa-clipboard-list', color: '#dc2626' },
+  { kategori: 'Pedoman & Kebijakan Mutu', klausul: 'Klausul', icon: 'fa-bullseye', color: '#004d40' },
+  { kategori: 'SK & Struktur Organisasi', klausul: 'Klausul', icon: 'fa-sitemap', color: '#0288d1' },
+  { kategori: 'SOP & Instruksi Kerja', klausul: 'Klausul', icon: 'fa-file-signature', color: '#059669' },
+  { kategori: 'Bukti Kompetensi & Pelatihan', klausul: 'Klausul', icon: 'fa-user-graduate', color: '#d97706' },
+  { kategori: 'Rekaman & Formulir Mutu', klausul: 'Klausul', icon: 'fa-folder-open', color: '#7c3aed' },
+  { kategori: 'Tinjauan Manajemen & CAPA', klausul: 'Klausul', icon: 'fa-chart-line', color: '#0f766e' }
 ];
 
 function isKategoriLintasTahun(kategori) {
