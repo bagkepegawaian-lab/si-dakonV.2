@@ -3639,6 +3639,159 @@ function loadSertifikatPegawaiDRH(nip, nama) {
     });
 }
 
+function extractDriveFolderId(rawVal) {
+  if (!rawVal) return "";
+  const val = String(rawVal).trim();
+  if (!val || val === "-" || val.toLowerCase() === "null") return "";
+  const folderMatch = val.match(/\/folders\/([-\w]{15,})/);
+  if (folderMatch && folderMatch[1]) return folderMatch[1];
+  const idParamMatch = val.match(/[?&]id=([-\w]{15,})/);
+  if (idParamMatch && idParamMatch[1]) return idParamMatch[1];
+  if (/^[-\w]{15,}$/.test(val)) return val;
+  return "";
+}
+
+function formatFileSizeDRH(bytes) {
+  const b = Number(bytes);
+  if (!b || isNaN(b)) return "-";
+  if (b < 1024) return b + " B";
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KB";
+  return (b / (1024 * 1024)).toFixed(2) + " MB";
+}
+
+function getFileIconByMime(mime, name) {
+  const m = String(mime || "").toLowerCase();
+  const n = String(name || "").toLowerCase();
+  if (m.includes("pdf") || n.endsWith(".pdf")) return '<i class="fas fa-file-pdf text-danger me-2"></i>';
+  if (m.includes("image") || /\.(jpg|jpeg|png|webp|gif)$/.test(n)) return '<i class="fas fa-file-image text-primary me-2"></i>';
+  if (m.includes("sheet") || m.includes("excel") || /\.(xls|xlsx|csv)$/.test(n)) return '<i class="fas fa-file-excel text-success me-2"></i>';
+  if (m.includes("word") || m.includes("document") || /\.(doc|docx)$/.test(n)) return '<i class="fas fa-file-word text-info me-2"></i>';
+  return '<i class="fas fa-file-alt text-secondary me-2"></i>';
+}
+
+function renderFolderFilesTableDRH(files, folderId) {
+  const container = $('#drh-dokumen-list');
+  if (!Array.isArray(files) || files.length === 0) {
+    if (folderId) {
+      container.html(`
+        <div class="alert alert-light border small text-muted mb-2">
+          <i class="fas fa-info-circle me-1 text-primary"></i>
+          Menampilkan tampilan daftar file folder Google Drive di bawah ini (pastikan folder berstatus publik atau tambahkan action <code>getFolderFiles</code> pada Apps Script untuk daftar tabel penuh):
+        </div>
+        <div class="border rounded-3 overflow-hidden bg-white" style="height: 340px;">
+          <iframe src="https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folderId)}#list" width="100%" height="100%" style="border:none;"></iframe>
+        </div>
+      `);
+    } else {
+      container.html(`
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered align-middle mb-0" style="font-size: 12px;">
+            <thead class="table-light">
+              <tr>
+                <th width="40" class="text-center">No</th>
+                <th>Nama File</th>
+                <th width="120" class="text-center">Ukuran</th>
+                <th width="160" class="text-center">Tanggal</th>
+                <th width="170" class="text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="5" class="text-center text-muted py-3">
+                  <i class="fas fa-folder-open me-1"></i> Belum ada folder atau file dokumen digital yang terdata untuk pegawai ini.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `);
+    }
+    return;
+  }
+
+  const rowsHtml = files.map((f, i) => {
+    const fileId = f.id || "";
+    const fileName = f.name || "Dokumen Tanpa Nama";
+    const safeName = String(fileName).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const jsSafeName = String(fileName).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const viewLink = f.url || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : "#");
+    const dlLink = f.downloadUrl || (fileId ? `https://drive.google.com/uc?export=download&id=${fileId}` : getDirectDownloadUrl(viewLink));
+    const sizeText = f.sizeFormatted || formatFileSizeDRH(f.size);
+    const dateText = f.updated || f.date || "-";
+    const iconHtml = getFileIconByMime(f.mimeType, fileName);
+
+    return `
+      <tr>
+        <td class="text-center">${i + 1}</td>
+        <td class="fw-semibold text-dark">${iconHtml}${safeName}</td>
+        <td class="text-center text-muted">${sizeText}</td>
+        <td class="text-center text-muted">${dateText}</td>
+        <td class="text-center">
+          <div class="cert-action-group">
+            <button type="button" onclick="previewSertifikatDRH('${viewLink}', '${jsSafeName}')" class="btn-cert-view border-0">
+              <i class="fas fa-eye"></i>Preview
+            </button>
+            <a href="${dlLink}" target="_blank" download class="btn-cert-dl">
+              <i class="fas fa-arrow-down"></i>Unduh
+            </a>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  container.html(`
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered table-hover align-middle mb-0" style="font-size: 12px;">
+        <thead class="table-light">
+          <tr>
+            <th width="40" class="text-center">No</th>
+            <th>Nama File Dokumen</th>
+            <th width="110" class="text-center">Ukuran</th>
+            <th width="140" class="text-center">Diperbarui</th>
+            <th width="175" class="text-center">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `);
+}
+
+function loadDokumenFolderDRH(folderUrl, folderId, nip, nama) {
+  const section = $('#drh-dokumen-section');
+  const container = $('#drh-dokumen-list');
+  section.slideDown(250, () => {
+    const modalBody = $('#detailModal .modal-body');
+    if (modalBody.length && section.position()) {
+      modalBody.animate({ scrollTop: modalBody.scrollTop() + section.position().top - 20 }, 350);
+    }
+  });
+
+  if (!folderId && !folderUrl) {
+    renderFolderFilesTableDRH([], "");
+    return;
+  }
+
+  container.html('<div class="text-muted small py-2"><i class="fas fa-spinner fa-spin me-2"></i>Mengambil daftar file dari folder Google Drive...</div>');
+
+  const queryUrl = `${SCRIPT_URL_BOS}?action=getFolderFiles&folderId=${encodeURIComponent(folderId)}&url=${encodeURIComponent(folderUrl)}&nip=${encodeURIComponent(nip || '')}&nama=${encodeURIComponent(nama || '')}&t=${Date.now()}`;
+
+  fetch(queryUrl)
+    .then(r => r.json())
+    .then(res => {
+      const files = (res && Array.isArray(res.files)) ? res.files : ((res && Array.isArray(res.values)) ? res.values : []);
+      if (files.length > 0) {
+        renderFolderFilesTableDRH(files, folderId);
+      } else {
+        renderFolderFilesTableDRH([], folderId);
+      }
+    })
+    .catch(() => {
+      renderFolderFilesTableDRH([], folderId);
+    });
+}
+
 function showDetail(idx) {
   const row = allData[idx]; 
   $("#drh-nama-header").text(row[2]); 
@@ -3652,7 +3805,30 @@ function showDetail(idx) {
   const idxFoto = headersGlobal.findIndex(h => h.toUpperCase().includes("FOTO"));
   const idxAkhirTB = headersGlobal.findIndex(h => h.toUpperCase().includes("AKHIR") && h.toUpperCase().includes("TUGAS"));
   const idxGender = headersGlobal.findIndex(h => h.toUpperCase().includes("JENIS KELAMIN") || h.toUpperCase() === "GENDER");
-  const idxFolder = headersGlobal.findIndex(h => h.toUpperCase().trim() === "DOKUMEN");
+  const idxFolder = headersGlobal.findIndex(h => {
+    const head = String(h || "").toUpperCase().trim();
+    return head === "DOKUMEN" || head === "DOKUMEN DIGITAL" || head === "LINK DOKUMEN" || head === "FOLDER DOKUMEN" || head === "DOK" || head.includes("DOKUMEN");
+  });
+
+  let rawFolderVal = (idxFolder !== -1 && row[idxFolder] !== undefined && row[idxFolder] !== null) 
+    ? String(row[idxFolder]).trim() 
+    : "";
+  if (!rawFolderVal || rawFolderVal === "-") {
+    const fallbackUrlCell = row.find(cell => String(cell || "").includes("drive.google.com/drive/folders/"));
+    if (fallbackUrlCell) rawFolderVal = String(fallbackUrlCell).trim();
+  }
+
+  let folderUrl = "";
+  let folderId = extractDriveFolderId(rawFolderVal);
+  if (rawFolderVal && rawFolderVal !== "-" && rawFolderVal.toLowerCase() !== "null") {
+    if (rawFolderVal.startsWith("http://") || rawFolderVal.startsWith("https://")) {
+      folderUrl = rawFolderVal;
+    } else if (folderId) {
+      folderUrl = `https://drive.google.com/drive/folders/${folderId}`;
+    } else if (rawFolderVal.startsWith("drive.google.com")) {
+      folderUrl = `https://${rawFolderVal}`;
+    }
+  }
 
   $("#drh-instansi-header").text(idxInstansi !== -1 ? (row[idxInstansi] || 'UIN Sunan Ampel Surabaya') : 'UIN Sunan Ampel Surabaya');
   $("#drh-unit-header").text(idxUnit !== -1 ? (row[idxUnit] || 'UIN Sunan Ampel Surabaya') : 'UIN Sunan Ampel Surabaya');
@@ -3720,10 +3896,12 @@ function showDetail(idx) {
     }
   };
 
-  window.handleProtectedAction = function(type, index, url) {
+  window.handleProtectedAction = function(type, index) {
       if (type === 'print') authProtected(() => generatePDF(index));
       if (type === 'edit') authProtected(() => editData(index));
-      if (type === 'file') authProtected(() => window.open(url, '_blank'));
+      if (type === 'file') authProtected(() => {
+        loadDokumenFolderDRH(folderUrl, folderId, row[1], row[2]);
+      });
       if (type === 'duk') authProtected(() => { if(typeof bukaPopUpDUK === "function") bukaPopUpDUK(); });
   };
 
@@ -3813,10 +3991,19 @@ function showDetail(idx) {
             <i class="fas fa-award"></i> Tambah Sertifikat
         </button>` : ""}
         
-        ${(idxFolder !== -1 && row[idxFolder]) ? `
-        <button onclick="handleProtectedAction('file', ${idx}, '${row[idxFolder]}')" class="btn-drh btn-file">
+        <button type="button" onclick="handleProtectedAction('file', ${idx})" class="btn-drh btn-file">
             <i class="fas fa-folder-open"></i> Dokumen Digital
-        </button>` : ""}
+        </button>
+    </div>
+
+    <div id="drh-dokumen-section" class="drh-card animate__animated animate__fadeIn" style="display: none;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="drh-title mb-0"><i class="fas fa-folder-open"></i> Dokumen Digital Pegawai</div>
+            <button type="button" class="btn btn-sm btn-light rounded-pill px-3" onclick="$('#drh-dokumen-section').slideUp(200)">
+                <i class="fas fa-times me-1"></i> Tutup
+            </button>
+        </div>
+        <div id="drh-dokumen-list"></div>
     </div>
   `;
 
@@ -4034,59 +4221,47 @@ function buildForm(h) {
 
 $(document).ready(() => {
   if(localStorage.getItem('si_ida_session') === 'true') {
-      isAdminMode = true; $('#adminInfo, #btnAddData, #btnAddPejabat, #btnTemplatePejabat, #btnImportPejabat, #tab-sertifikasi, #tab-audit').show();
-      $('#authBtn').html('<i class="fas fa-sign-out-alt me-2"></i>Logout');
+      isAdminMode = true; $('#adminInfo, #btnAddData, #btnAddPejabat, #btnTemplatePejabat, #btnImportPejabat, #btnEditDrh, #tab-sertifikasi, #tab-audit').show(); $('#authBtn').html('<i class="fas fa-sign-out-alt me-2"></i>Logout');
   }
   refreshData();
 });
 
 function handleSertifikasiNav(e) {
-    if (!isAdminMode) {
-        if (e) e.preventDefault();
-        Swal.fire({
-            title: 'Akses Terbatas',
-            text: 'Menu Sertifikasi hanya dapat diakses setelah login sebagai Admin.',
-            icon: 'warning',
-            confirmButtonColor: '#004d40'
-        });
-        return false;
-    }
-    return true;
+  if (!isAdminMode) {
+    if (e) e.preventDefault();
+    Swal.fire({
+      icon: 'warning',
+      title: 'Akses Terbatas',
+      text: 'Menu Sertifikasi hanya dapat diakses setelah Admin Sign In.',
+      confirmButtonColor: '#004d40'
+    });
+    return false;
+  }
+  return true;
 }
 
 function handleAuditNav(e) {
-    if (!isAdminMode) {
-        if (e) e.preventDefault();
-        Swal.fire({
-            title: 'Akses Terbatas',
-            text: 'Menu Audit hanya dapat diakses setelah login sebagai Admin.',
-            icon: 'warning',
-            confirmButtonColor: '#004d40'
-        });
-        return false;
-    }
-    return true;
+  if (!isAdminMode) {
+    if (e) e.preventDefault();
+    Swal.fire({
+      icon: 'warning',
+      title: 'Akses Terbatas',
+      text: 'Menu Audit hanya dapat diakses setelah Admin Sign In.',
+      confirmButtonColor: '#004d40'
+    });
+    return false;
+  }
+  return true;
 }
 
 function tambahSertifikatPegawai(nip, nama) {
-    if (!isAdminMode) {
-        Swal.fire({
-            title: 'Akses Terbatas',
-            text: 'Hanya Admin yang dapat menambahkan data sertifikat.',
-            icon: 'warning',
-            confirmButtonColor: '#004d40'
-        });
-        return;
-    }
-    if ($('#detailModal').length) {
-        $('#detailModal').modal('hide');
-    }
-    const cleanNip = (nip && nip !== 'undefined' && nip !== 'null') ? nip : '';
-    const cleanNama = (nama && nama !== 'undefined' && nama !== 'null') ? nama : '';
-    const targetUrl = `sertifikasi.html?nip=${encodeURIComponent(cleanNip)}&nama=${encodeURIComponent(cleanNama)}`;
-    setTimeout(() => {
-        window.location.href = targetUrl;
-    }, 200);
+  if (!isAdminMode) return;
+  const params = new URLSearchParams({
+    openAdd: '1',
+    nip: nip || '',
+    nama: nama || ''
+  });
+  window.location.href = `sertifikasi.html?${params.toString()}`;
 }
 </script>
 </body>
