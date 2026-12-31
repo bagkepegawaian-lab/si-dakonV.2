@@ -414,6 +414,26 @@
         transform: translateY(-1px);
       }
 
+      /* Tombol & Badge Grup Sertifikat Pegawai */
+      .btn-lihat-sertifikat {
+        background: #e6f4f1;
+        color: #004d40;
+        border: 1px solid #99f6e4;
+        border-radius: 50px;
+        padding: 6px 14px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        transition: all 0.2s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn-lihat-sertifikat:hover {
+        background: #004d40;
+        color: #ffffff;
+        border-color: #004d40;
+      }
+
       /* Kotak Status Folder Kolom Dokumen */
       .folder-status-box {
         border-radius: 10px;
@@ -1490,6 +1510,119 @@ function getFilteredSertifikasi() {
   });
 }
 
+function isFilterAktif() {
+  const q = ($('#filterSearch').val() || '').trim();
+  const fJenis = ($('#filterJenis').val() || '').trim();
+  const fStatus = ($('#filterStatus').val() || '').trim();
+  const fTahun = ($('#filterTahun').val() || '').trim();
+  return Boolean(q || fJenis || fStatus || fTahun);
+}
+
+function getPegawaiKey(item) {
+  const nipKey = normalizeNip(item.nip);
+  if (nipKey) return `nip:${nipKey}`;
+  return `nama:${String(item.nama || '').trim().toLowerCase()}`;
+}
+
+function groupSertifikasiByPegawai(items) {
+  const map = new Map();
+  items.forEach(item => {
+    const key = getPegawaiKey(item);
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        nip: item.nip || '-',
+        nama: item.nama || '-',
+        items: [],
+        totalJp: 0,
+        jenisSet: new Set()
+      });
+    }
+    const g = map.get(key);
+    g.items.push(item);
+    g.totalJp += (Number(item.jp) || 0);
+    if (item.jenis && item.jenis !== '-') g.jenisSet.add(item.jenis);
+  });
+  return Array.from(map.values());
+}
+
+function bukaModalDaftarSertifikatPegawai(pegawaiKey) {
+  const groups = groupSertifikasiByPegawai(dataSertifikasi);
+  const group = groups.find(g => g.key === pegawaiKey);
+  if (!group) return;
+
+  const rowsHtml = group.items.map((item, idx) => {
+    const st = cekStatusMasaBerlaku(item.tanggalExpired);
+    const link = item.link;
+    const judulEsc = String(item.judul || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    const dlUrl = getDirectDownloadUrl(link);
+
+    const berkasHtml = link && link.startsWith('http')
+      ? `<div class="cert-action-group">
+           <button type="button" onclick="Swal.close(); setTimeout(() => previewBerkasSertifikat('${link}', '${judulEsc}'), 120)" class="btn-cert-view border-0"><i class="fas fa-eye"></i>Preview</button>
+           <a href="${dlUrl}" target="_blank" download class="btn-cert-dl"><i class="fas fa-arrow-down"></i>Unduh</a>
+         </div>`
+      : '<span class="badge bg-light text-muted border">Belum ada file</span>';
+
+    const aksiHtml = isAdmin
+      ? `<div class="text-nowrap">
+           <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 me-1" onclick="Swal.close(); setTimeout(() => bukaModalEdit('${item.id}'), 120)" title="Edit"><i class="fas fa-edit"></i></button>
+           <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2" onclick="Swal.close(); setTimeout(() => hapusSertifikasi('${item.id}'), 120)" title="Hapus"><i class="fas fa-trash"></i></button>
+         </div>`
+      : '';
+
+    return `
+      <tr class="${st.kode === 'expired' ? 'row-expired' : (st.kode === 'segera_habis' ? 'row-warning' : '')}">
+        <td class="text-center text-muted">${idx + 1}</td>
+        <td><span class="badge-jenis">${item.jenis}</span></td>
+        <td>
+          <div class="fw-bold text-dark">${item.judul}</div>
+          <div class="small text-muted">No: ${item.nomor} &bull; ${item.penyelenggara}</div>
+        </td>
+        <td class="text-nowrap small">
+          <div>Terbit: <b>${item.tanggalTampil}</b></div>
+          ${item.tanggalExpired ? `<div>Exp: <b>${item.tanggalExpiredTampil}</b></div>` : ''}
+          <div class="mt-1"><span class="status-pill ${st.pillClass}"><i class="fas ${st.icon}"></i>${st.label}</span></div>
+        </td>
+        <td class="text-center fw-bold text-success">${item.jp} JP</td>
+        <td class="text-center">${berkasHtml}</td>
+        ${isAdmin ? `<td class="text-center">${aksiHtml}</td>` : ''}
+      </tr>
+    `;
+  }).join('');
+
+  Swal.fire({
+    title: `<div class="text-start"><div style="color:#004d40; font-weight:800; font-size:18px;"><i class="fas fa-award me-2"></i>${group.nama}</div><div class="font-monospace text-muted" style="font-size:12px;">NIP. ${group.nip} &bull; ${group.items.length} Sertifikat &bull; Total ${group.totalJp} JP</div></div>`,
+    width: '960px',
+    html: `
+      <div class="table-responsive border rounded-3 text-start mt-2" style="max-height:430px;">
+        <table class="table table-sm table-hover align-middle m-0" style="font-size:12px;">
+          <thead class="table-light sticky-top">
+            <tr>
+              <th class="text-center" style="width:40px;">No</th>
+              <th>Jenis</th>
+              <th>Judul, Nomor &amp; Penyelenggara</th>
+              <th>Tanggal &amp; Masa Berlaku</th>
+              <th class="text-center">JP</th>
+              <th class="text-center">Berkas</th>
+              ${isAdmin ? '<th class="text-center">Aksi</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `,
+    showCancelButton: isAdmin,
+    confirmButtonText: 'Tutup',
+    cancelButtonText: '<i class="fas fa-plus me-1"></i> Tambah Sertifikat Pegawai',
+    confirmButtonColor: '#004d40'
+  }).then(res => {
+    if (res.dismiss === Swal.DismissReason.cancel && isAdmin) {
+      bukaModalTambah(group.nip === '-' ? '' : group.nip, group.nama);
+    }
+  });
+}
+
 function perbaruiStatistik() {
   const filtered = getFilteredSertifikasi();
 
@@ -1900,77 +2033,153 @@ function previewBerkasSertifikat(link, judul) {
 
 function renderTabelSertifikasi() {
   const filtered = getFilteredSertifikasi();
+  const filterAktif = isFilterAktif();
 
   if (dtSertifikasi) {
     dtSertifikasi.destroy();
     dtSertifikasi = null;
   }
 
-  const tbodyHtml = filtered.map((item, idx) => {
-    const pegawaiInfo = cariPegawaiDiMaster(item.nip, item.nama);
-    const hasFolder = pegawaiInfo && pegawaiInfo.folderId;
-    const folderBadge = hasFolder
-      ? `<a href="${pegawaiInfo.folderUrl}" target="_blank" class="badge bg-success bg-opacity-10 text-success text-decoration-none mt-1" title="Direktori Arsip Pegawai"><i class="fas fa-folder-open me-1"></i>Arsip Pegawai</a>`
-      : '';
+  let tbodyHtml = '';
 
-    const statusExp = cekStatusMasaBerlaku(item.tanggalExpired);
-    const rowClass = statusExp.kode === 'expired'
-      ? 'row-expired'
-      : (statusExp.kode === 'segera_habis' ? 'row-warning' : '');
+  if (!filterAktif) {
+    // Mode default (tanpa filter): 1 baris per pegawai (tidak ada nama ganda)
+    const grouped = groupSertifikasiByPegawai(filtered);
 
-    const expDateLine = item.tanggalExpired
-      ? `<div class="small text-muted">Exp: <span class="fw-semibold text-dark">${item.tanggalExpiredTampil}</span></div>`
-      : '';
+    tbodyHtml = grouped.map((group, idx) => {
+      const pegawaiInfo = cariPegawaiDiMaster(group.nip, group.nama);
+      const hasFolder = pegawaiInfo && pegawaiInfo.folderId;
+      const folderBadge = hasFolder
+        ? `<a href="${pegawaiInfo.folderUrl}" target="_blank" class="badge bg-success bg-opacity-10 text-success text-decoration-none mt-1" title="Direktori Arsip Pegawai"><i class="fas fa-folder-open me-1"></i>Arsip Pegawai</a>`
+        : '';
 
-    const tanggalMasaBerlakuHtml = `
-      <div class="small text-muted">Terbit: <span class="text-dark">${item.tanggalTampil}</span></div>
-      ${expDateLine}
-      <div class="mt-1">
-        <span class="status-pill ${statusExp.pillClass}">
-          <i class="fas ${statusExp.icon}"></i>${statusExp.label}
-        </span>
-      </div>
-    `;
+      const jenisList = Array.from(group.jenisSet);
+      const jenisHtml = jenisList.length > 0
+        ? jenisList.slice(0, 2).map(j => `<span class="badge-jenis me-1 mb-1">${j}</span>`).join('') +
+          (jenisList.length > 2 ? `<span class="badge bg-light text-muted border">+${jenisList.length - 2}</span>` : '')
+        : '<span class="text-muted small">-</span>';
 
-    const link = item.link;
-    const judulEsc = item.judul.replace(/'/g, "\\'").replace(/"/g, '&quot;');
-    const dlUrl = getDirectDownloadUrl(link);
+      // Ringkasan status terburuk milik pegawai
+      let worstStatus = { kode: 'seumur_hidup', label: 'Seumur Hidup', pillClass: 'status-pill-lifetime', icon: 'fa-infinity' };
+      const rank = { expired: 4, segera_habis: 3, aktif: 2, seumur_hidup: 1 };
+      group.items.forEach(it => {
+        const st = cekStatusMasaBerlaku(it.tanggalExpired);
+        if (rank[st.kode] > rank[worstStatus.kode]) worstStatus = st;
+      });
 
-    const berkasHtml = link && link.startsWith('http')
-      ? `<div class="cert-action-group">
-           <button type="button" onclick="previewBerkasSertifikat('${link}', '${judulEsc}')" class="btn-cert-view border-0"><i class="fas fa-eye"></i>Preview</button>
-           <a href="${dlUrl}" target="_blank" download class="btn-cert-dl"><i class="fas fa-arrow-down"></i>Unduh</a>
-         </div>`
-      : '<span class="badge bg-light text-muted border">Belum ada file</span>';
+      const latestItem = group.items[0];
+      const latestTgl = latestItem ? latestItem.tanggalTampil : '-';
 
-    const aksiHtml = isAdmin
-      ? `<div class="text-nowrap">
-           <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 me-1" onclick="bukaModalEdit('${item.id}')" title="Edit"><i class="fas fa-edit"></i></button>
-           <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2" onclick="hapusSertifikasi('${item.id}')" title="Hapus"><i class="fas fa-trash"></i></button>
-         </div>`
-      : '<span class="text-muted small">-</span>';
+      const berkasSummaryHtml = `
+        <button type="button" class="btn-lihat-sertifikat" onclick="bukaModalDaftarSertifikatPegawai('${group.key}')">
+          <i class="fas fa-layer-group"></i>
+          <span>Lihat ${group.items.length} Sertifikat</span>
+        </button>
+      `;
 
-    return `
-      <tr class="${rowClass}">
-        <td class="text-center fw-bold text-muted">${idx + 1}</td>
-        <td>
-          <div class="fw-bold text-dark">${item.nama || '-'}</div>
-          <div class="small text-muted font-monospace">NIP. ${item.nip || '-'}</div>
-          ${folderBadge}
-        </td>
-        <td><span class="badge-jenis">${item.jenis}</span></td>
-        <td>
-          <div class="fw-semibold text-dark">${item.judul}</div>
-          <div class="small text-muted">No: ${item.nomor}</div>
-        </td>
-        <td>${item.penyelenggara}</td>
-        <td class="text-nowrap">${tanggalMasaBerlakuHtml}</td>
-        <td class="text-center fw-bold text-success">${item.jp} JP</td>
-        <td class="text-center">${berkasHtml}</td>
-        <td class="text-center">${aksiHtml}</td>
-      </tr>
-    `;
-  }).join('');
+      const aksiHtml = isAdmin
+        ? `<div class="text-nowrap">
+             <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 me-1" onclick="bukaModalTambah('${group.nip === '-' ? '' : group.nip}', '${group.nama.replace(/'/g, "\\'")}')" title="Tambah Sertifikat Pegawai"><i class="fas fa-plus"></i></button>
+             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2" onclick="bukaModalDaftarSertifikatPegawai('${group.key}')" title="Kelola Sertifikat Pegawai"><i class="fas fa-folder-open"></i></button>
+           </div>`
+        : `<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="bukaModalDaftarSertifikatPegawai('${group.key}')"><i class="fas fa-eye me-1"></i>Detail</button>`;
+
+      return `
+        <tr class="${worstStatus.kode === 'expired' ? 'row-expired' : (worstStatus.kode === 'segera_habis' ? 'row-warning' : '')}">
+          <td class="text-center fw-bold text-muted">${idx + 1}</td>
+          <td>
+            <div class="fw-bold text-dark">${group.nama || '-'}</div>
+            <div class="small text-muted font-monospace">NIP. ${group.nip || '-'}</div>
+            ${folderBadge}
+          </td>
+          <td>${jenisHtml}</td>
+          <td>
+            <div class="fw-semibold text-dark">${group.items.length} Sertifikat Terdaftar</div>
+            <div class="small text-muted">Klik tombol di samping untuk melihat seluruh sertifikat &amp; berkas</div>
+          </td>
+          <td class="text-muted small">Beragam / Sesuai Berkas</td>
+          <td class="text-nowrap">
+            <div class="small text-muted">Terbaru: <span class="text-dark">${latestTgl}</span></div>
+            <div class="mt-1">
+              <span class="status-pill ${worstStatus.pillClass}">
+                <i class="fas ${worstStatus.icon}"></i>${worstStatus.label}
+              </span>
+            </div>
+          </td>
+          <td class="text-center fw-bold text-success">${group.totalJp} JP</td>
+          <td class="text-center">${berkasSummaryHtml}</td>
+          <td class="text-center">${aksiHtml}</td>
+        </tr>
+      `;
+    }).join('');
+  } else {
+    // Mode terfilter: tampilkan sertifikat & dokumen yang sesuai filter saja
+    tbodyHtml = filtered.map((item, idx) => {
+      const pegawaiInfo = cariPegawaiDiMaster(item.nip, item.nama);
+      const hasFolder = pegawaiInfo && pegawaiInfo.folderId;
+      const folderBadge = hasFolder
+        ? `<a href="${pegawaiInfo.folderUrl}" target="_blank" class="badge bg-success bg-opacity-10 text-success text-decoration-none mt-1" title="Direktori Arsip Pegawai"><i class="fas fa-folder-open me-1"></i>Arsip Pegawai</a>`
+        : '';
+
+      const statusExp = cekStatusMasaBerlaku(item.tanggalExpired);
+      const rowClass = statusExp.kode === 'expired'
+        ? 'row-expired'
+        : (statusExp.kode === 'segera_habis' ? 'row-warning' : '');
+
+      const expDateLine = item.tanggalExpired
+        ? `<div class="small text-muted">Exp: <span class="fw-semibold text-dark">${item.tanggalExpiredTampil}</span></div>`
+        : '';
+
+      const tanggalMasaBerlakuHtml = `
+        <div class="small text-muted">Terbit: <span class="text-dark">${item.tanggalTampil}</span></div>
+        ${expDateLine}
+        <div class="mt-1">
+          <span class="status-pill ${statusExp.pillClass}">
+            <i class="fas ${statusExp.icon}"></i>${statusExp.label}
+          </span>
+        </div>
+      `;
+
+      const link = item.link;
+      const judulEsc = item.judul.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      const dlUrl = getDirectDownloadUrl(link);
+
+      const berkasHtml = link && link.startsWith('http')
+        ? `<div class="cert-action-group">
+             <button type="button" onclick="previewBerkasSertifikat('${link}', '${judulEsc}')" class="btn-cert-view border-0"><i class="fas fa-eye"></i>Preview</button>
+             <a href="${dlUrl}" target="_blank" download class="btn-cert-dl"><i class="fas fa-arrow-down"></i>Unduh</a>
+           </div>`
+        : '<span class="badge bg-light text-muted border">Belum ada file</span>';
+
+      const aksiHtml = isAdmin
+        ? `<div class="text-nowrap">
+             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 me-1" onclick="bukaModalEdit('${item.id}')" title="Edit"><i class="fas fa-edit"></i></button>
+             <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2" onclick="hapusSertifikasi('${item.id}')" title="Hapus"><i class="fas fa-trash"></i></button>
+           </div>`
+        : '<span class="text-muted small">-</span>';
+
+      return `
+        <tr class="${rowClass}">
+          <td class="text-center fw-bold text-muted">${idx + 1}</td>
+          <td>
+            <div class="fw-bold text-dark">${item.nama || '-'}</div>
+            <div class="small text-muted font-monospace">NIP. ${item.nip || '-'}</div>
+            ${folderBadge}
+          </td>
+          <td><span class="badge-jenis">${item.jenis}</span></td>
+          <td>
+            <div class="fw-semibold text-dark">${item.judul}</div>
+            <div class="small text-muted">No: ${item.nomor}</div>
+          </td>
+          <td>${item.penyelenggara}</td>
+          <td class="text-nowrap">${tanggalMasaBerlakuHtml}</td>
+          <td class="text-center fw-bold text-success">${item.jp} JP</td>
+          <td class="text-center">${berkasHtml}</td>
+          <td class="text-center">${aksiHtml}</td>
+        </tr>
+      `;
+    }).join('');
+  }
 
   $('#sertifikasiTable tbody').html(tbodyHtml);
 
@@ -1979,7 +2188,9 @@ function renderTabelSertifikasi() {
     language: {
       search: "Filter Tabel:",
       zeroRecords: "Belum ada data sertifikasi / diklat ditemukan",
-      info: "Menampilkan _START_ - _END_ dari _TOTAL_ sertifikat",
+      info: filterAktif
+        ? "Menampilkan _START_ - _END_ dari _TOTAL_ sertifikat (mode filter)"
+        : "Menampilkan _START_ - _END_ dari _TOTAL_ pegawai",
       infoEmpty: "Tidak ada data",
       paginate: { previous: "Sebelumnya", next: "Berikutnya" }
     }
