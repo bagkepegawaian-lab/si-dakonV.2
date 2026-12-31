@@ -479,6 +479,9 @@
         <button class="btn btn-light rounded-pill px-3 fw-semibold btn-sm" onclick="bukaRekapAnalisis()">
           <i class="fas fa-chart-pie text-success me-1"></i> Rekap &amp; Analisis
         </button>
+        <button class="btn btn-success rounded-pill px-3 fw-semibold btn-sm text-white" onclick="exportSertifikasiExcel()" title="Ekspor data sertifikasi sesuai filter aktif ke Excel (.xlsx)">
+          <i class="fas fa-file-excel me-1"></i> Export Excel
+        </button>
         <button class="btn btn-light rounded-pill px-3 fw-semibold btn-sm" onclick="cetakPDFSertifikasi()">
           <i class="fas fa-file-pdf text-danger me-1"></i> Cetak PDF
         </button>
@@ -657,6 +660,9 @@
         <span id="connectionStatusBadge" class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-2 rounded-pill" style="display:none;">
           <i class="fas fa-cloud-check me-1"></i>Terhubung ke Server
         </span>
+        <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" onclick="exportSertifikasiExcel()">
+          <i class="fas fa-file-excel me-1"></i> Export Excel
+        </button>
         <button id="btnTableTemplateExcel" class="btn btn-sm btn-outline-primary rounded-pill px-3" style="display:none;" onclick="downloadTemplateSertifikasiExcel()">
           <i class="fas fa-download me-1"></i> Template Excel
         </button>
@@ -2911,6 +2917,101 @@ function cetakPDFSertifikasi() {
     if (res.isConfirmed) {
       doc.save(`Laporan_Sertifikasi_Pegawai_${Date.now()}.pdf`);
     }
+  });
+}
+
+/**
+ * Mengekspor data sertifikasi (mengikuti filter aktif & DataTables) ke file Excel (.xlsx)
+ */
+function exportSertifikasiExcel() {
+  if (typeof XLSX === 'undefined') {
+    Swal.fire('Error', 'Library Excel (SheetJS) belum dimuat.', 'error');
+    return;
+  }
+
+  let rowsToExport = getFilteredSertifikasi();
+
+  if (dtSertifikasi) {
+    const displayedIds = new Set();
+    dtSertifikasi.rows({ search: 'applied' }).nodes().each(function(tr) {
+      const btnEdit = tr.querySelector('button[onclick*="bukaModalEdit"]');
+      if (btnEdit) {
+        const match = btnEdit.getAttribute('onclick').match(/bukaModalEdit\('([^']+)'\)/);
+        if (match && match[1]) displayedIds.add(match[1]);
+      }
+    });
+    if (displayedIds.size > 0) {
+      const matched = rowsToExport.filter(item => displayedIds.has(item.id));
+      if (matched.length > 0) rowsToExport = matched;
+    }
+  }
+
+  if (!rowsToExport || rowsToExport.length === 0) {
+    Swal.fire('Data Kosong', 'Tidak ada data sertifikasi yang sesuai dengan filter untuk diekspor.', 'info');
+    return;
+  }
+
+  const exportRows = rowsToExport.map((item, idx) => {
+    const st = cekStatusMasaBerlaku(item.tanggalExpired);
+    return {
+      NO: idx + 1,
+      ID: item.id || '-',
+      NIP: item.nip ? `'${item.nip}` : '-',
+      NAMA_PEGAWAI: item.nama || '-',
+      JENIS_KEGIATAN: item.jenis || '-',
+      NOMOR_SERTIFIKAT: item.nomor || '-',
+      JUDUL_KEGIATAN: item.judul || '-',
+      PENYELENGGARA: item.penyelenggara || '-',
+      TANGGAL_TERBIT: item.tanggal || '-',
+      TANGGAL_EXPIRED: item.tanggalExpired || 'Seumur Hidup',
+      STATUS_MASA_BERLAKU: st.label,
+      JP: Number(item.jp) || 0,
+      LINK_BERKAS: item.link || ''
+    };
+  });
+
+  const wb = XLSX.utils.book_new();
+
+  const wsData = XLSX.utils.json_to_sheet(exportRows);
+  wsData['!cols'] = [
+    { wch: 6 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 30 },
+    { wch: 22 },
+    { wch: 24 },
+    { wch: 38 },
+    { wch: 26 },
+    { wch: 15 },
+    { wch: 16 },
+    { wch: 24 },
+    { wch: 8 },
+    { wch: 38 }
+  ];
+  XLSX.utils.book_append_sheet(wb, wsData, 'DataSertifikasi');
+
+  const jenisSummaryMap = {};
+  rowsToExport.forEach(item => {
+    const k = item.jenis || 'Lainnya';
+    if (!jenisSummaryMap[k]) jenisSummaryMap[k] = { JENIS_KEGIATAN: k, JUMLAH_SERTIFIKAT: 0, TOTAL_JP: 0 };
+    jenisSummaryMap[k].JUMLAH_SERTIFIKAT += 1;
+    jenisSummaryMap[k].TOTAL_JP += Number(item.jp) || 0;
+  });
+  const summaryRows = Object.values(jenisSummaryMap).sort((a, b) => b.JUMLAH_SERTIFIKAT - a.JUMLAH_SERTIFIKAT);
+  const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+  wsSummary['!cols'] = [{ wch: 28 }, { wch: 20 }, { wch: 14 }];
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'RingkasanJenis');
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const fileName = `Export_Sertifikasi_SI_DAKON_${todayStr}.xlsx`;
+  XLSX.writeFile(wb, fileName);
+
+  Swal.fire({
+    icon: 'success',
+    title: 'Export Excel Berhasil',
+    text: `${rowsToExport.length} data sertifikasi berhasil diunduh (${fileName}).`,
+    timer: 1800,
+    showConfirmButton: false
   });
 }
 
